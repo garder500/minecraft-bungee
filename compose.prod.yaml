@@ -83,6 +83,7 @@ services:
       - ${STATE_DIR:-./state}/panel:/state
     secrets: [controller_token, role_bridge_token]
     networks: [web, control, game]
+    ports: ["10.44.0.2:18081:8080"]
     # Routed by the shared Traefik stack (/home/ubuntu/traefik), which joins this network.
     labels:
       - traefik.enable=true
@@ -109,6 +110,7 @@ services:
       - ./site:/usr/share/nginx/html:ro
       - ./infra/site-nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks: [web]
+    ports: ["10.44.0.2:18080:8080"]
     labels:
       - traefik.enable=true
       - traefik.docker.network=${COMPOSE_PROJECT_NAME:-vampyuyu-prod}_web
