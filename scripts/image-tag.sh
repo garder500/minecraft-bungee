@@ -5,7 +5,7 @@
 # Keep the lists in step with the Dockerfile stages each target copies from.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-target=${1:?usage: image-tag.sh panel|controller|tools|server|lobby [commit]}
+target=${1:?usage: image-tag.sh panel|controller|tools|server|lobby|velocity [commit]}
 rev=${2:-HEAD}
 common=(Dockerfile .dockerignore)
 go=(go.mod go.sum cmd internal)
@@ -16,6 +16,7 @@ case $target in
  controller | tools) paths=("${common[@]}" "${go[@]}") ;;
  server) paths=("${common[@]}" "${plugins[@]}" claims-plugin survival-plugin "${pack[@]}") ;;
  lobby) paths=("${common[@]}" "${plugins[@]}" "${pack[@]}" lobby infra/lobby-palace) ;;
+ velocity) paths=("${common[@]}" velocity-plugin) ;;
  *) echo "Unknown image target: $target" >&2; exit 1 ;;
 esac
 listing=$(git ls-tree -r "$rev" -- "${paths[@]}")

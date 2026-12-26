@@ -50,6 +50,12 @@ case "$1" in
   ;;
  velocity)
   test -s /server/forwarding.secret || { echo 'Startup refused: run offline configure first.' >&2; exit 1; }
+  mkdir -p /server/plugins
+  for jar in /opt/vampyuyu-plugins/*.jar; do
+   [ -f "$jar" ] || continue
+   rm -f "/server/plugins/${jar##*/}"
+   cp "$jar" /server/plugins/
+  done
   exec /__cacert_entrypoint.sh /usr/bin/run-bungeecord.sh
   ;;
  *) exit 1 ;;

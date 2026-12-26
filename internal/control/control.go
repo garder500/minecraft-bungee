@@ -45,11 +45,20 @@ func Secret(path string) (string, error) {
 func Equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
 type Status struct {
-	ID        string `json:"id"`
-	State     string `json:"state"`
-	Health    string `json:"health"`
-	StartedAt string `json:"startedAt,omitempty"`
-	Commands  bool   `json:"commands"`
+	ID             string `json:"id"`
+	State          string `json:"state"`
+	Health         string `json:"health"`
+	StartedAt      string `json:"startedAt,omitempty"`
+	Commands       bool   `json:"commands"`
+	OnDemand       bool   `json:"onDemand,omitempty"`
+	PowerState     string `json:"powerState,omitempty"`
+	QueuePosition  int    `json:"queuePosition,omitempty"`
+	ElapsedSeconds int    `json:"elapsedSeconds,omitempty"`
+	IdleSeconds    int    `json:"idleSeconds,omitempty"`
+	Pinned         bool   `json:"pinned,omitempty"`
+	Maintenance    bool   `json:"maintenance,omitempty"`
+	Players        int    `json:"players,omitempty"`
+	LastError      string `json:"lastError,omitempty"`
 }
 type Docker struct {
 	HTTP    *http.Client
@@ -202,6 +211,14 @@ type Server struct {
 	plan     planStore
 	planOnce sync.Once
 	planOn   atomic.Bool
+
+	OnDemandServers []string
+	IdleStopMinutes int
+	BootTimeout     time.Duration
+	BootPoll        time.Duration
+	IdlePoll        time.Duration
+	ProbeGame       func(ctx context.Context, id string) (ready bool, players int, err error)
+	onDemand        onDemandState
 }
 
 func (s *Server) Handler() http.Handler {
@@ -214,11 +231,24 @@ func (s *Server) Handler() http.Handler {
 	s.skyblockRoutes(mux)
 	s.backupRoutes(mux)
 	s.planRoutes(mux)
+	s.onDemandRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /servers", func(w http.ResponseWriter, r *http.Request) {
 		out := []Status{}
 		for _, id := range IDs {
 			v, _ := s.Docker.Status(r.Context(), id)
+			if s.isOnDemand(id) {
+				od := s.onDemandStatus(id, v.State)
+				v.OnDemand = true
+				v.PowerState = od.PowerState
+				v.QueuePosition = od.QueuePosition
+				v.ElapsedSeconds = od.ElapsedSeconds
+				v.IdleSeconds = od.IdleSeconds
+				v.Pinned = od.Pinned
+				v.Maintenance = od.Maintenance
+				v.Players = od.Players
+				v.LastError = od.LastError
+			}
 			out = append(out, v)
 		}
 		JSON(w, 200, out)
@@ -266,14 +296,24 @@ func (s *Server) Handler() http.Handler {
 			JSON(w, 503, map[string]string{"error": e.Error()})
 			return
 		}
+		s.onAdminServerAction(id, action)
 		JSON(w, 200, map[string]bool{"ok": true})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !Equal(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), s.Token) {
-			JSON(w, 401, map[string]string{"error": "unauthorized"})
+		bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if Equal(bearer, s.Token) {
+			mux.ServeHTTP(w, r)
 			return
 		}
-		mux.ServeHTTP(w, r)
+		// Velocity uses role_bridge_token with least-privilege access to on-demand status & wake only.
+		if s.GameToken != "" && Equal(bearer, s.GameToken) {
+			if (r.Method == "GET" && r.URL.Path == "/ondemand/status") ||
+				(r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/ondemand/") && strings.HasSuffix(r.URL.Path, "/wake")) {
+				mux.ServeHTTP(w, r)
+				return
+			}
+		}
+		JSON(w, 401, map[string]string{"error": "unauthorized"})
 	})
 }
 func (s *Server) redact(v string) string {

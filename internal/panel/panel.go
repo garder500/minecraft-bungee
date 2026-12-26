@@ -252,6 +252,7 @@ func (s *Server) Handler() http.Handler {
 	s.gameRoutes(mux, protected)
 	s.textureRoutes(mux, protected)
 	s.skinRoutes(mux, protected)
+	s.onDemandRoutes(mux, protected)
 	directory := &players.Service{DB: s.DB}
 	mux.HandleFunc("GET /api/v1/roles", protected(func(w http.ResponseWriter, r *http.Request, v session) { control.JSON(w, 200, players.Catalog) }))
 	mux.HandleFunc("GET /api/v1/players", protected(func(w http.ResponseWriter, r *http.Request, v session) {

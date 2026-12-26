@@ -140,6 +140,8 @@ services:
       STACK_ID: "${STACK_ID:-vampyuyu-local}"
       # Backups only restore onto worlds of exactly this Minecraft version.
       MC_VERSION: ${MC_VERSION:?Set MC_VERSION explicitly}
+      ON_DEMAND_SERVERS: ${ON_DEMAND_SERVERS:-creative,survival}
+      IDLE_STOP_MINUTES: ${IDLE_STOP_MINUTES:-10}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # Server ZIPs made, uploaded and restored from the panel (same folder as `make zip`).
@@ -159,7 +161,7 @@ services:
 
   velocity:
     <<: *game
-    image: ${PROXY_IMAGE:?Set a pinned PROXY_IMAGE}
+    image: ${IMAGE_REPOSITORY:?Set IMAGE_REPOSITORY}-velocity:${VELOCITY_IMAGE_TAG:-${IMAGE_TAG:?Set IMAGE_TAG}}
     entrypoint: ["/bin/sh", "/network-start.sh", "velocity"]
     environment:
       TYPE: VELOCITY
@@ -171,11 +173,14 @@ services:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       SERVER_PORT: "25565"
+      CONTROLLER_URL: http://controller:8081
+      ROLE_BRIDGE_TOKEN_FILE: /run/secrets/role_bridge_token
     volumes:
       - ${STATE_DIR:-./state}/velocity:/server
       - ./infra/velocity.toml:/config/velocity.toml:ro
       - ./infra/server-icon.png:/config/server-icon.png:ro
       - ./infra/start.sh:/network-start.sh:ro
+    secrets: [role_bridge_token]
     ports: ["${MC_BIND:-127.0.0.1}:25565:25565"]
     mem_limit: 1g
     memswap_limit: 1g

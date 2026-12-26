@@ -104,6 +104,11 @@ func (b *jobBoard) finish(id string, err error, file string) {
 	}
 	delete(b.busy, j.Server)
 }
+func (b *jobBoard) isBusy(server string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.busy[server] != ""
+}
 func (b *jobBoard) get(id string) (Job, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

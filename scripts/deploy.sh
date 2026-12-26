@@ -19,7 +19,7 @@ cp -p .env .env.previous
 restore_env() { cp -p .env.previous .env; echo "Deployment failed; .env restored to $previous" >&2; }
 trap restore_env ERR
 set_env IMAGE_TAG "$commit"
-for target in panel controller server lobby tools; do
+for target in panel controller server lobby velocity tools; do
  set_env "${target^^}_IMAGE_TAG" "$(scripts/image-tag.sh "$target" "$commit")"
 done
 

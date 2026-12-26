@@ -18,7 +18,52 @@ type Server = {
   health: string;
   startedAt?: string;
   commands: boolean;
+  onDemand?: boolean;
+  powerState?: string;
+  queuePosition?: number;
+  elapsedSeconds?: number;
+  idleSeconds?: number;
+  pinned?: boolean;
+  maintenance?: boolean;
+  players?: number;
+  lastError?: string;
 };
+function formatPowerLabel(s?: Server): string {
+  if (!s) return "loading";
+  if (!s.onDemand || !s.powerState) return s.state || "loading";
+  switch (s.powerState) {
+    case "sleeping":
+      return "Sleeping";
+    case "queued":
+      return `Queued #${s.queuePosition || 1}`;
+    case "starting":
+      return `Starting… ${s.elapsedSeconds || 0}s`;
+    case "stopping":
+      return "Stopping…";
+    case "maintenance":
+      return "Maintenance";
+    case "running":
+      return "Running";
+    default:
+      return s.state;
+  }
+}
+function statusClass(s?: Server): string {
+  if (!s) return "";
+  if (s.onDemand && s.powerState) {
+    if (s.powerState === "running") return "on";
+    if (s.powerState === "queued" || s.powerState === "starting")
+      return "starting";
+    if (s.powerState === "maintenance") return "maintenance";
+    return "sleeping";
+  }
+  return s.state === "running" ? "on" : "";
+}
+function formatIdle(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
 const names: Record<string, string> = {
   velocity: "Velocity",
   lobby: "Lobby",
@@ -74,7 +119,8 @@ function App() {
     [error, setError] = useState("");
   const [servers, setServers] = useState<Server[]>([]),
     [selected, setSelected] = useState("creative"),
-    [busy, setBusy] = useState("");
+    [busy, setBusy] = useState(""),
+    [idleMinutes, setIdleMinutes] = useState(10);
   function report(e: unknown) {
     if (e instanceof APIError && e.status === 401) setSession(null);
     setError(e instanceof Error ? e.message : "Something went wrong");
@@ -99,6 +145,11 @@ function App() {
           if (active) report(e);
         });
     poll();
+    api<{ idleMinutes: number }>("/ondemand")
+      .then((v) => {
+        if (active && v?.idleMinutes) setIdleMinutes(v.idleMinutes);
+      })
+      .catch(() => {});
     const id = setInterval(poll, 5000);
     return () => {
       active = false;
@@ -117,6 +168,40 @@ function App() {
           password: data.get("password"),
         }),
       );
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function toggleOnDemand(patch: {
+    pinned?: boolean;
+    maintenance?: boolean;
+  }) {
+    if (!session) return;
+    setBusy("ondemand");
+    setError("");
+    try {
+      await api(`/ondemand/${selected}`, "PUT", session.csrf, patch);
+      setServers(await api<Server[]>("/servers"));
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function saveIdleMinutes() {
+    if (!session) return;
+    setBusy("ondemand-cfg");
+    setError("");
+    try {
+      const res = await api<{ idleMinutes: number }>(
+        "/ondemand/config",
+        "PUT",
+        session.csrf,
+        { idleMinutes: Number(idleMinutes) },
+      );
+      if (res?.idleMinutes) setIdleMinutes(res.idleMinutes);
     } catch (e) {
       report(e);
     } finally {
@@ -452,15 +537,21 @@ function App() {
                         <span className={`server-icon icon-${id}`}>
                           {["⇄", "⌂", "▧", "♧"][index]}
                         </span>
-                        <span
-                          className={`status ${s?.state === "running" ? "on" : ""}`}
-                        >
+                        <span className={`status ${statusClass(s)}`}>
                           <span />
-                          {s?.state || "loading"}
+                          {formatPowerLabel(s)}
                         </span>
                       </div>
                       <h2>{names[id]}</h2>
-                      <p>{descriptions[id]}</p>
+                      <p>
+                        {s?.onDemand && s.pinned
+                          ? "Pinned awake"
+                          : s?.onDemand &&
+                              s.powerState === "running" &&
+                              (s.idleSeconds ?? 0) > 0
+                            ? `Idle stop in ${formatIdle(s.idleSeconds!)}`
+                            : descriptions[id]}
+                      </p>
                       <div className="card-foot">
                         <span>
                           {id === "velocity"
@@ -493,6 +584,28 @@ function App() {
                   <h2>{names[selected]} console</h2>
                 </div>
                 <div className="actions">
+                  {current?.onDemand && (
+                    <>
+                      <button
+                        disabled={!!busy}
+                        onClick={() =>
+                          toggleOnDemand({ pinned: !current.pinned })
+                        }
+                      >
+                        {current.pinned ? "Pinned awake" : "Keep awake"}
+                      </button>
+                      {current.maintenance && (
+                        <button
+                          disabled={!!busy}
+                          onClick={() =>
+                            toggleOnDemand({ maintenance: false })
+                          }
+                        >
+                          Allow auto-wake
+                        </button>
+                      )}
+                    </>
+                  )}
                   <button
                     disabled={!!busy || running || !current}
                     onClick={() => action("start")}
@@ -526,6 +639,27 @@ function App() {
               <div className="console-note">
                 <span>ⓘ</span> Commands run with console privileges. Server
                 changes may disconnect players.
+                {current?.onDemand && (
+                  <span className="ondemand-bar">
+                    · Auto-sleep after
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={idleMinutes}
+                      onChange={(e) => setIdleMinutes(Number(e.target.value))}
+                      aria-label="Idle timeout in minutes"
+                    />
+                    min
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={saveIdleMinutes}
+                    >
+                      Save
+                    </button>
+                  </span>
+                )}
               </div>
             </section>
           </>

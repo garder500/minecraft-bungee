@@ -55,5 +55,6 @@ if [[ "$compose" == compose.local.yaml ]]; then
  fi
 else
  docker compose -f "$compose" pull
- docker compose -f "$compose" up -d
+ docker compose -f "$compose" up -d redis controller panel site velocity lobby
+ docker compose -f "$compose" up --no-start creative survival
 fi

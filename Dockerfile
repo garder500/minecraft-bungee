@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG MINECRAFT_IMAGE=itzg/minecraft-server:java25@sha256:3168dfa30c35fa1f99b8edde120f934a03ee780fcf905f450a1dbd9551d719f5
+ARG PROXY_IMAGE=itzg/bungeecord:java25@sha256:6a4a8819ec7665f5b03922d65304ece690148a34f8793bbf94d5515a34b00a4e
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS web
 WORKDIR /web
 COPY web/package*.json ./
@@ -56,6 +57,12 @@ COPY lobby/pom.xml ./
 RUN mvn --batch-mode --quiet dependency:go-offline
 COPY lobby/src ./src
 RUN mvn --batch-mode package
+FROM maven:3-eclipse-temurin-25@sha256:9b5f82b7166db6112eb123ba310a9e010ec3fe95022ac0728f491121563dfbab AS velocity-build
+WORKDIR /build
+COPY velocity-plugin/pom.xml ./
+RUN mvn --batch-mode --quiet dependency:go-offline
+COPY velocity-plugin/src ./src
+RUN mvn --batch-mode package
 FROM maven:3-eclipse-temurin-25@sha256:9b5f82b7166db6112eb123ba310a9e010ec3fe95022ac0728f491121563dfbab AS network-build
 WORKDIR /build
 COPY network-plugin/pom.xml ./
@@ -92,3 +99,6 @@ FROM server-base AS lobby
 COPY --from=lobby-build /build/target/lobby-selector.jar /plugins/lobby-selector.jar
 
 COPY infra/lobby-palace /opt/vampyuyu-lobby-palace
+
+FROM ${PROXY_IMAGE} AS velocity
+COPY --from=velocity-build /build/target/vampyuyu-ondemand.jar /opt/vampyuyu-plugins/vampyuyu-ondemand.jar

@@ -350,6 +350,34 @@ header {
 .status.on > span {
   background: var(--success-dot);
 }
+.status.sleeping {
+  color: var(--muted);
+}
+.status.starting {
+  color: #b47b2b;
+}
+.status.starting > span {
+  background: #d89b3c;
+}
+.status.maintenance {
+  color: #a94442;
+}
+.status.maintenance > span {
+  background: #c95654;
+}
+.ondemand-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ondemand-bar input {
+  width: 56px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
 .server-card h2 {
   font-size: 17px;
   font-weight: 600;
